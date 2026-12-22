@@ -1,11 +1,12 @@
 """Orchestrator: one pass, safe to call from a systemd timer (non-blocking lockfile).
 
 1. expire unapproved videos past the approval window
-2. stop here if paused (/pause in Telegram)
-3. upload at most one approved video if a posting slot is open and under the daily cap
-4. regenerate requests and failed-render retries
-5. top up the approval backlog (fetch more stories when candidates run low)
-6. refresh the procedural background pool with any time left
+2. delete local files of finished videos past their retention window
+3. stop here if paused (/pause in Telegram)
+4. upload at most one approved video if a posting slot is open and under the daily cap
+5. regenerate requests and failed-render retries
+6. top up the approval backlog (fetch more stories when candidates run low)
+7. refresh the procedural background pool with any time left
 """
 
 from __future__ import annotations
@@ -15,6 +16,7 @@ import time
 from datetime import datetime, timezone
 
 from .approval.service import ApprovalService
+from .cleanup import prune
 from .context import Ctx
 from .db import is_paused
 from .health import mark_run
@@ -81,6 +83,8 @@ def run_once(ctx: Ctx, *, live: bool = False, generate: bool = True, now: dateti
         expired = svc.expire(now)
         if expired:
             log.info("expired groups: %s", expired)
+        if ctx.config.retention.enabled:
+            prune(ctx, now)
         if is_paused(ctx.conn):
             log.info("paused; skipping generation and uploads")
             mark_run(ctx, now)

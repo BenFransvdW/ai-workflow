@@ -211,6 +211,16 @@ class HealthConfig(_Model):
     alert_every_hours: float = 12  # repeat those alerts while the problem persists
 
 
+class RetentionConfig(_Model):
+    """Days to keep a finished video's local files. null keeps them forever."""
+
+    enabled: bool = True  # prune automatically on every `shorts run`
+    uploaded_days: float | None = Field(7, ge=0)
+    dry_run_days: float | None = Field(30, ge=0)  # never published, so this may be the only copy
+    discarded_days: float | None = Field(3, ge=0)  # rejected, expired or superseded
+    failed_days: float | None = Field(14, ge=0)  # renders that gave up; failed uploads are always kept
+
+
 class UploadConfig(_Model):
     dry_run: bool = True
     privacy_status: Literal["public", "unlisted", "private"] = "public"
@@ -233,6 +243,7 @@ class Config(_Model):
     approval: ApprovalConfig = ApprovalConfig()
     upload: UploadConfig = UploadConfig()
     health: HealthConfig = HealthConfig()
+    retention: RetentionConfig = RetentionConfig()
 
     root: Path = Path(".")  # set by load_config; not read from YAML
 

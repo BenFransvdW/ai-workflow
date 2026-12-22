@@ -86,6 +86,7 @@ src/shorts/
   series.py         series / voice / style / music rotation
   schedule.py       posting slots and daily cap
   pipeline.py       new group → script → render parts; failure handling and retries
+  cleanup.py        retention: prunes finished videos' local files
   run.py            orchestrator (systemd timer entry point, lockfile)
   stages/
     fetch.py filters.py         Reddit → stories
@@ -343,11 +344,36 @@ Each `run` pass does the following:
 
 1. Takes `data/run.lock`, or exits if another run holds it.
 2. Expires stale videos.
-3. Stops here if paused.
-4. Uploads at most one approved video if a posting slot is open and the daily cap allows it.
-5. Retries failed renders (up to `limits.max_attempts`) and renders regenerated groups.
-6. Tops up the backlog, fetching more stories when candidates run low.
-7. Refreshes the background pool.
+3. Deletes local files of finished videos past their retention window (see below).
+4. Stops here if paused.
+5. Uploads at most one approved video if a posting slot is open and the daily cap allows it.
+6. Retries failed renders (up to `limits.max_attempts`) and renders regenerated groups.
+7. Tops up the backlog, fetching more stories when candidates run low.
+8. Refreshes the background pool.
+
+### Disk cleanup
+
+Each video's working files (narration, captions, MP4, preview) live in `data/videos/<id>/`. They are deleted
+a set number of days after the video is finished, configured in `config.yaml → retention` (`null` keeps them forever):
+
+| Files of | Kept for |
+|---|---|
+| uploaded videos | `uploaded_days` (7) |
+| dry-run uploads, including the request in `data/dry_run/` | `dry_run_days` (30) |
+| rejected, expired or superseded videos | `discarded_days` (3) |
+| renders that gave up after `limits.max_attempts` | `failed_days` (14) |
+| failed uploads, and anything still in progress or waiting | always |
+
+Database rows are never deleted, so history and story dedupe are unaffected. Set `retention.enabled: false` to
+turn off automatic cleanup. To see what would be deleted, then delete it by hand:
+
+```bash
+.venv/bin/python -m shorts cleanup --dry-run
+```
+
+```bash
+.venv/bin/python -m shorts cleanup
+```
 
 ### systemd
 
@@ -394,7 +420,7 @@ Run the suite with:
 .venv/bin/python -m pytest -q
 ```
 
-All 265 tests run offline.
+All 288 tests run offline.
 
 - **Fully exercised end to end with real media:** captions, procedural backgrounds, music and compose (ffprobe checks 1080x1920, h264/aac, under 60 s, about -14 LUFS).
 - **Exercised with mocked APIs:**

@@ -47,6 +47,8 @@ def _parser() -> argparse.ArgumentParser:
     sub.add_parser("auth-youtube", help="one-time OAuth flow; writes YOUTUBE_TOKEN_FILE")
     sub.add_parser("doctor", help="offline preflight check of binaries, secrets, models and config")
     sub.add_parser("health", help="runtime health: failures, stalled runs, YouTube token, disk, plus doctor")
+    sp = sub.add_parser("cleanup", help="delete local files of finished videos past their retention window")
+    sp.add_argument("--dry-run", action="store_true", help="only list what would be deleted")
     sub.add_parser("status", help="print queue counts and next upload time")
     return p
 
@@ -112,6 +114,21 @@ def main(argv: list[str] | None = None) -> int:
         from .health import FAIL, health_text, run_health
         print(health_text(ctx))
         return 1 if any(c.level == FAIL for c in run_health(ctx)) else 0
+    elif cmd == "cleanup":
+        from .cleanup import prune
+        from .lock import FileLock, LockHeld
+        try:
+            with FileLock(ctx.data_dir / "run.lock"):
+                res = prune(ctx, dry_run=args.dry_run)
+        except LockHeld as e:
+            print(f"{e}; try again when it finishes")
+            return 1
+        ids = f" ({', '.join(map(str, res.video_ids))})" if res.video_ids else ""
+        print(f"{'would free' if args.dry_run else 'freed'} {res.bytes_freed / 1e6:.1f} MB"
+              f" from {len(res.video_ids)} video(s){ids}")
+        for err in res.errors:
+            print(f"error: {err}")
+        return 1 if res.errors else 0
     elif cmd == "status":
         from .approval.service import ApprovalService
         print(json.dumps(ApprovalService(ctx).status(datetime.now(timezone.utc)), indent=2, default=str))
