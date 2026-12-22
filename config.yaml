@@ -201,6 +201,13 @@ health: # /health in Telegram, `shorts health`, and the bot's proactive alerts
   condition_alerts: true # push stale-run / low-disk / rejected-token alerts
   alert_every_hours: 12 # repeat those while they persist; an all-clear is sent once fixed
 
+retention: # days to keep a finished video's files in data/videos/ (null = forever); DB history is always kept
+  enabled: true # prune on every `shorts run`; preview with `shorts cleanup --dry-run`
+  uploaded_days: 7
+  dry_run_days: 30 # dry-run "uploads" were never published, so the local file may be the only copy
+  discarded_days: 3 # rejected, expired or superseded by Regenerate
+  failed_days: 14 # renders that gave up after limits.max_attempts; failed uploads are never pruned
+
 upload:
   dry_run: true # set to false (or pass --live) only once you've tested OAuth
   privacy_status: public # public | unlisted | private
