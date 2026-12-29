@@ -47,6 +47,7 @@ def _parser() -> argparse.ArgumentParser:
     sub.add_parser("auth-youtube", help="one-time OAuth flow; writes YOUTUBE_TOKEN_FILE")
     sub.add_parser("doctor", help="offline preflight check of binaries, secrets, models and config")
     sub.add_parser("health", help="runtime health: failures, stalled runs, YouTube token, disk, plus doctor")
+    sub.add_parser("digest", help="print what happened in the last 24 hours, plus queue and health")
     sp = sub.add_parser("cleanup", help="delete local files of finished videos past their retention window")
     sp.add_argument("--dry-run", action="store_true", help="only list what would be deleted")
     sub.add_parser("status", help="print queue counts and next upload time")
@@ -114,6 +115,9 @@ def main(argv: list[str] | None = None) -> int:
         from .health import FAIL, health_text, run_health
         print(health_text(ctx))
         return 1 if any(c.level == FAIL for c in run_health(ctx)) else 0
+    elif cmd == "digest":
+        from .digest import digest_text
+        print(digest_text(ctx))
     elif cmd == "cleanup":
         from .cleanup import prune
         from .lock import FileLock, LockHeld

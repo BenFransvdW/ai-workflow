@@ -24,7 +24,7 @@ HELP = (
     "• Reject: never use this story (reply with a reason if you like)\n"
     "• Regenerate: new script, voice and visuals for the same story\n"
     "Reply \"title: New title\" to a video's summary to rename it.\n"
-    "/status · /health · /pause · /resume"
+    "/status · /health · /digest · /pause · /resume"
 )
 
 
@@ -64,6 +64,7 @@ class ApprovalBot:
             except Exception:
                 log.exception("failed to send group %s", gid)
         await self._alert_failures(context.bot)
+        await self._send_digest(context.bot)
 
     async def _alert_failures(self, bot) -> None:
         from ..health import condition_alert, new_failure_alert
@@ -75,6 +76,20 @@ class ApprovalBot:
                     await bot.send_message(chat_id=self.chat_id, text=text)
             except Exception:
                 log.exception("%s failed", make.__name__)
+
+    async def _send_digest(self, bot) -> None:
+        from ..digest import digest_text, due_since, mark_sent
+
+        now = datetime.now(timezone.utc)
+        try:
+            since = due_since(self.ctx, now)
+            if since is None:
+                return
+            await bot.send_message(chat_id=self.chat_id, text=digest_text(self.ctx, since, now),
+                                   disable_web_page_preview=True)
+            mark_sent(self.ctx, now)  # only after a successful send, so a failed one is retried next poll
+        except Exception:
+            log.exception("failed to send the daily digest")
 
     async def send_group(self, bot, group_id: int) -> None:
         out = self.svc.outgoing(group_id)
@@ -178,6 +193,12 @@ class ApprovalBot:
 
             await update.effective_message.reply_text(health_text(self.ctx))
 
+    async def on_digest(self, update, context) -> None:
+        if self.authorized(update):
+            from ..digest import digest_text
+
+            await update.effective_message.reply_text(digest_text(self.ctx), disable_web_page_preview=True)
+
     async def on_pause(self, update, context) -> None:
         if self.authorized(update):
             self.svc.pause()
@@ -217,6 +238,7 @@ class ApprovalBot:
         only_me = filters.Chat(chat_id=self.chat_id)
         app.add_handler(CommandHandler("status", self.on_status, filters=only_me))
         app.add_handler(CommandHandler("health", self.on_health, filters=only_me))
+        app.add_handler(CommandHandler("digest", self.on_digest, filters=only_me))
         app.add_handler(CommandHandler("pause", self.on_pause, filters=only_me))
         app.add_handler(CommandHandler("resume", self.on_resume, filters=only_me))
         app.add_handler(CommandHandler(["start", "help"], self.on_help, filters=only_me))

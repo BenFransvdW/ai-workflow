@@ -201,6 +201,10 @@ health: # /health in Telegram, `shorts health`, and the bot's proactive alerts
   condition_alerts: true # push stale-run / low-disk / rejected-token alerts
   alert_every_hours: 12 # repeat those while they persist; an all-clear is sent once fixed
 
+digest: # once-a-day Telegram summary: uploads, reviews, failures, queue and health
+  enabled: false # /digest and `shorts digest` work either way
+  time: "21:00" # local time, quoted; sent at the bot's first poll after this
+
 retention: # days to keep a finished video's files in data/videos/ (null = forever); DB history is always kept
   enabled: true # prune on every `shorts run`; preview with `shorts cleanup --dry-run`
   uploaded_days: 7

@@ -180,6 +180,9 @@ class SeriesConfig(_Model):
     title_prefix: str = ""
 
 
+_HHMM = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
+
+
 class LimitsConfig(_Model):
     max_uploads_per_day: int = 2
     posting_times: list[str] = Field(default_factory=lambda: ["12:40", "18:40"])
@@ -190,7 +193,7 @@ class LimitsConfig(_Model):
     @classmethod
     def _times(cls, v: list[str]) -> list[str]:
         for t in v:
-            if not re.match(r"^([01]\d|2[0-3]):[0-5]\d$", t):
+            if not _HHMM.match(t):
                 raise ValueError(f"posting time must be HH:MM, got {t!r}")
         return sorted(v)
 
@@ -209,6 +212,18 @@ class HealthConfig(_Model):
     min_free_gb: float = 2.0  # warn when the data disk has less free space
     condition_alerts: bool = True  # bot pushes stale-run / low-disk / token alerts
     alert_every_hours: float = 12  # repeat those alerts while the problem persists
+
+
+class DigestConfig(_Model):
+    enabled: bool = False  # bot sends one summary a day; /digest works either way
+    time: str = "21:00"  # local time
+
+    @field_validator("time")
+    @classmethod
+    def _time(cls, v: str) -> str:
+        if not _HHMM.match(v):
+            raise ValueError(f"digest time must be HH:MM, got {v!r}")
+        return v
 
 
 class RetentionConfig(_Model):
@@ -243,6 +258,7 @@ class Config(_Model):
     approval: ApprovalConfig = ApprovalConfig()
     upload: UploadConfig = UploadConfig()
     health: HealthConfig = HealthConfig()
+    digest: DigestConfig = DigestConfig()
     retention: RetentionConfig = RetentionConfig()
 
     root: Path = Path(".")  # set by load_config; not read from YAML
